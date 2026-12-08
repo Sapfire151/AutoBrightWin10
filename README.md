@@ -12,7 +12,7 @@ Open PowerShell and run:
 irm https://raw.githubusercontent.com/Sapfire151/AutoBrightWin10/HEAD/install.ps1 | iex
 ```
 
-This installs to `%LOCALAPPDATA%\AutoBrightness`, starts it right away and makes it start with Windows. No admin rights needed. It runs in the background with no window.
+This installs to `%LOCALAPPDATA%\AutoBrightWin10`, starts it right away and makes it start with Windows. No admin rights needed. It runs in the background with no window.
 
 ## Uninstall
 
@@ -36,7 +36,7 @@ If another app (like a video call) is using the camera, that reading is skipped 
 
 Webcams adjust their own exposure, so the readings vary between cameras. To calibrate yours:
 
-1. Install [Rust](https://rustup.rs), clone this repo, and stop the installed copy (Task Manager > `auto_brightness.exe`).
+1. Install [Rust](https://rustup.rs), clone this repo, and stop the installed copy (Task Manager > `AutoBrightWin10.exe`).
 2. Run `cargo run`. Each line shows a reading, for example `luma 153.1 -> target 89% -> set 86%`.
 3. Note the `luma` value in your darkest and your brightest conditions.
 4. Put them into `DARK_LUMA` and `BRIGHT_LUMA` at the top of [`src/main.rs`](src/main.rs). The other settings there are the min/max brightness, how often it samples, and how gradually it changes.

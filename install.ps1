@@ -12,7 +12,8 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 # Download first, so a failed download never leaves you without a working copy.
 Invoke-WebRequest $url -OutFile "$exe.new" -UseBasicParsing
 
-Get-Process auto_brightness -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
+# auto_brightness = process name of copies installed before the rename.
+Get-Process AutoBrightWin10, auto_brightness -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
 Move-Item -Force "$exe.new" $exe
 
 # Start with Windows (per user).
