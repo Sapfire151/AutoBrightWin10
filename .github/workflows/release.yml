@@ -6,11 +6,15 @@ on:
     branches: [main, master]
 permissions:
   contents: write
+# Pushes in quick succession must not replace the "latest" release at the same time.
+concurrency:
+  group: release
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: cargo test --release
       - run: cargo build --release
         env:
