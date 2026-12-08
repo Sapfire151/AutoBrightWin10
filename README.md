@@ -9,7 +9,7 @@ Every 5 seconds it turns the camera on for under a second, measures how bright t
 Open PowerShell and run:
 
 ```powershell
-irm https://raw.githubusercontent.com/Sapfire151/Auto-brightness-for-Windows-10/HEAD/install.ps1 | iex
+irm https://raw.githubusercontent.com/Sapfire151/AutoBrightWin10/HEAD/install.ps1 | iex
 ```
 
 This installs to `%LOCALAPPDATA%\AutoBrightness`, starts it right away and makes it start with Windows. No admin rights needed. It runs in the background with no window.
@@ -17,7 +17,7 @@ This installs to `%LOCALAPPDATA%\AutoBrightness`, starts it right away and makes
 ## Uninstall
 
 ```powershell
-irm https://raw.githubusercontent.com/Sapfire151/Auto-brightness-for-Windows-10/HEAD/uninstall.ps1 | iex
+irm https://raw.githubusercontent.com/Sapfire151/AutoBrightWin10/HEAD/uninstall.ps1 | iex
 ```
 
 ## Updates

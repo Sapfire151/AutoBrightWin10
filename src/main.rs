@@ -11,7 +11,7 @@ use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::{thread, time::Duration};
 
-const REPO: &str = "Sapfire151/Auto-brightness-for-Windows-10";
+const REPO: &str = "Sapfire151/AutoBrightWin10";
 // Set by the GitHub release workflow; local builds have none and never self-update.
 const BUILD_SHA: Option<&str> = option_env!("GIT_SHA");
 const UPDATE_EVERY_SAMPLES: u32 = 720; // 720 x 5 s = 1 hour
