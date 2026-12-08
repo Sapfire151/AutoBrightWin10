@@ -1,0 +1,27 @@
+# Every push to the default branch builds the exe and replaces the rolling "latest" release.
+# Installed copies compare their built-in commit with version.txt and update themselves.
+name: release
+on:
+  push:
+    branches: [main, master]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release
+      - run: cargo build --release
+        env:
+          GIT_SHA: ${{ github.sha }}
+      - name: Publish rolling release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Set-Content version.txt $env:GITHUB_SHA -NoNewline
+          gh release delete latest --yes --cleanup-tag 2>$null
+          gh release create latest target/release/auto_brightness.exe version.txt `
+            --target $env:GITHUB_SHA --title "Latest build ($($env:GITHUB_SHA.Substring(0,7)))" `
+            --notes "Built automatically from $env:GITHUB_SHA"
