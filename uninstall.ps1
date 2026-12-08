@@ -5,4 +5,4 @@ $dir = Join-Path $env:LOCALAPPDATA 'AutoBrightness'
 Get-Process auto_brightness -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
 Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name AutoBrightness -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
-Write-Host 'AutoBrightness uninstalled. Your screen stays at its current brightness.'
+Write-Host 'AutoBrightWin10 uninstalled. Your screen stays at its current brightness.'

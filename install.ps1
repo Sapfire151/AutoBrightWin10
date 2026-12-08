@@ -18,4 +18,4 @@ Move-Item -Force "$exe.new" $exe
 # Start with Windows (per user).
 Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name AutoBrightness -Value "`"$exe`""
 Start-Process $exe
-Write-Host "AutoBrightness installed to $dir and running. It starts with Windows and updates itself."
+Write-Host "AutoBrightWin10 installed to $dir and running. It starts with Windows and updates itself."
