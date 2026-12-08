@@ -12,12 +12,24 @@ Open PowerShell and run:
 irm https://raw.githubusercontent.com/Sapfire151/AutoBrightWin10/HEAD/install.ps1 | iex
 ```
 
+From Command Prompt (cmd) instead, run:
+
+```
+powershell -c "irm https://raw.githubusercontent.com/Sapfire151/AutoBrightWin10/HEAD/install.ps1 | iex"
+```
+
 This installs to `%LOCALAPPDATA%\AutoBrightWin10`, starts it right away and makes it start with Windows. No admin rights needed. It runs in the background with no window.
 
 ## Uninstall
 
 ```powershell
 irm https://raw.githubusercontent.com/Sapfire151/AutoBrightWin10/HEAD/uninstall.ps1 | iex
+```
+
+From Command Prompt:
+
+```
+powershell -c "irm https://raw.githubusercontent.com/Sapfire151/AutoBrightWin10/HEAD/uninstall.ps1 | iex"
 ```
 
 ## Updates
