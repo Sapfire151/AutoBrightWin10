@@ -4,8 +4,8 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
 
-$dir = Join-Path $env:LOCALAPPDATA 'AutoBrightness'
-$exe = Join-Path $dir 'auto_brightness.exe'
+$dir = Join-Path $env:LOCALAPPDATA 'AutoBrightWin10'
+$exe = Join-Path $dir 'AutoBrightWin10.exe'
 $url = 'https://github.com/Sapfire151/AutoBrightWin10/releases/download/latest/auto_brightness.exe'
 
 New-Item -ItemType Directory -Force $dir | Out-Null
