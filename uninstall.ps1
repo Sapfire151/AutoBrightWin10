@@ -1,5 +1,5 @@
 # Removes AutoBrightness for the current user.
-#   irm https://raw.githubusercontent.com/Sapfire151/Auto-brightness-for-Windows-10/HEAD/uninstall.ps1 | iex
+#   irm https://raw.githubusercontent.com/Sapfire151/AutoBrightWin10/HEAD/uninstall.ps1 | iex
 $dir = Join-Path $env:LOCALAPPDATA 'AutoBrightness'
 
 Get-Process auto_brightness -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -Timeout 10 -ErrorAction SilentlyContinue
