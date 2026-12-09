@@ -4,6 +4,8 @@ Uses your webcam as a light sensor and adjusts your screen brightness to match t
 
 Every 5 seconds it turns the camera on for under a second, measures how bright the image is, then turns the camera off. Brightness changes gradually rather than jumping.
 
+If you change the brightness yourself, auto-brightness pauses and leaves your setting alone. Press **Alt+A** to turn it back on.
+
 ## Install
 
 Open PowerShell and run:

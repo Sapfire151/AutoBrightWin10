@@ -7,8 +7,10 @@ use brightness::blocking::{Brightness, brightness_devices};
 use nokhwa::Camera;
 use nokhwa::pixel_format::LumaFormat;
 use nokhwa::utils::{CameraIndex, RequestedFormat, RequestedFormatType};
+use std::ffi::c_void;
 use std::os::windows::process::CommandExt;
 use std::process::Command;
+use std::ptr::null_mut;
 use std::{thread, time::Duration};
 
 const REPO: &str = "Sapfire151/AutoBrightWin10";
@@ -25,8 +27,31 @@ const MAX_BRIGHTNESS: f32 = 100.0;
 const SAMPLE_EVERY: Duration = Duration::from_secs(5);
 // Frames thrown away after opening so the webcam's auto-exposure can settle.
 const WARMUP_FRAMES: usize = 15;
-// Move this fraction of the way toward the target each sample, so changes are gradual.
-const SMOOTHING: f32 = 0.5;
+// Move this fraction of the way toward the target each sample: 80% in one step, ~96% in two.
+const SMOOTHING: f32 = 0.8;
+
+const WM_HOTKEY: u32 = 0x0312;
+const MOD_ALT: u32 = 0x1;
+const MOD_NOREPEAT: u32 = 0x4000;
+
+#[link(name = "user32")]
+unsafe extern "system" {
+    fn RegisterHotKey(hwnd: *mut c_void, id: i32, mods: u32, vk: u32) -> i32;
+    fn UnregisterHotKey(hwnd: *mut c_void, id: i32) -> i32;
+    fn GetMessageW(msg: *mut c_void, hwnd: *mut c_void, min: u32, max: u32) -> i32;
+}
+
+/// Blocks until Alt+A. The hotkey is only held while paused, so apps keep Alt+A the rest of the time.
+fn wait_for_alt_a() {
+    let mut msg = [0u64; 8]; // room for a Win32 MSG (48 bytes on x64)
+    unsafe {
+        if RegisterHotKey(null_mut(), 1, MOD_ALT | MOD_NOREPEAT, b'A' as u32) == 0 {
+            eprintln!("Alt+A is taken by another app; auto-brightness stays paused until restart.");
+        }
+        GetMessageW(msg.as_mut_ptr().cast(), null_mut(), WM_HOTKEY, WM_HOTKEY);
+        UnregisterHotKey(null_mut(), 1);
+    }
+}
 
 fn target_brightness(luma: f32) -> f32 {
     let t = ((luma - DARK_LUMA) / (BRIGHT_LUMA - DARK_LUMA)).clamp(0.0, 1.0);
@@ -80,7 +105,9 @@ fn main() {
         eprintln!("No display with controllable brightness found (desktop monitors need DDC/CI enabled).");
         return;
     }
-    let mut current = displays[0].get().unwrap_or(50) as f32;
+    let mut seen = displays[0].get().ok(); // what the display last reported
+    let mut current = seen.unwrap_or(50) as f32;
+    let mut last_pct = current as u32; // what we last asked for
     println!("Controlling {} display(s), starting at {current:.0}%", displays.len());
 
     // One Camera for the whole run: nokhwa 0.10's MSMF backend crashes when a Camera is dropped.
@@ -95,15 +122,30 @@ fn main() {
         if n % UPDATE_EVERY_SAMPLES == 0 {
             check_for_update();
         }
+        // Differs from both what we set and what was read back (rounding, slow DDC/CI) => user changed it.
+        if let (Some(s), Ok(now)) = (seen, displays[0].get()) {
+            if now != s && now != last_pct {
+                println!("Brightness changed by hand ({s}% -> {now}%); paused, press Alt+A to resume.");
+                wait_for_alt_a();
+                let now = displays[0].get().unwrap_or(now);
+                println!("Resumed at {now}%");
+                (seen, current, last_pct) = (Some(now), now as f32, now);
+            }
+        }
         match sample_luma(&mut cam) {
             Ok(luma) => {
                 let target = target_brightness(luma);
                 current += (target - current) * SMOOTHING;
                 let pct = current.round() as u32;
-                for d in &displays {
-                    if let Err(e) = d.set(pct) {
-                        eprintln!("Failed to set brightness: {e}");
+                // DDC/CI writes are slow (tens of ms per monitor); skip them when nothing changed.
+                if pct != last_pct {
+                    for d in &displays {
+                        if let Err(e) = d.set(pct) {
+                            eprintln!("Failed to set brightness: {e}");
+                        }
                     }
+                    last_pct = pct;
+                    seen = displays[0].get().ok().or(Some(pct));
                 }
                 println!("luma {luma:5.1} -> target {target:3.0}% -> set {pct}%");
             }
