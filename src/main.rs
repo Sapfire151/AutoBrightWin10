@@ -16,7 +16,7 @@ use std::{thread, time::Duration};
 const REPO: &str = "Sapfire151/AutoBrightWin10";
 // Set by the GitHub release workflow; local builds have none and never self-update.
 const BUILD_SHA: Option<&str> = option_env!("GIT_SHA");
-const UPDATE_EVERY_SAMPLES: u32 = 720; // 720 x 5 s = 1 hour
+const UPDATE_EVERY: Duration = Duration::from_secs(3600);
 
 // Calibration: camera average luma (0-255) that counts as "dark room" / "bright room".
 // Watch the printed `luma` values in your darkest and brightest conditions and adjust these.
@@ -94,6 +94,14 @@ fn check_for_update() {
 }
 
 fn main() {
+    // Own thread, so updates still arrive while paused or waiting for the display or camera.
+    thread::spawn(|| {
+        loop {
+            check_for_update();
+            thread::sleep(UPDATE_EVERY);
+        }
+    });
+
     nokhwa::nokhwa_initialize(|ok| {
         if !ok {
             eprintln!("Camera access denied. Enable it in Settings > Privacy > Camera.");
@@ -125,10 +133,7 @@ fn main() {
         thread::sleep(SAMPLE_EVERY);
     };
 
-    for n in 0u32.. {
-        if n % UPDATE_EVERY_SAMPLES == 0 {
-            check_for_update();
-        }
+    loop {
         // Differs from both what we set and what was read back (rounding, slow DDC/CI) => user changed it.
         if let (Some(s), Ok(now)) = (seen, displays[0].get()) {
             if now != s && now != last_pct {
