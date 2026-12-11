@@ -100,11 +100,15 @@ fn main() {
         }
     });
 
-    let displays: Vec<_> = brightness_devices().filter_map(Result::ok).collect();
-    if displays.is_empty() {
+    // Right after sign-in the display and camera may not be ready yet, so wait for them instead of quitting.
+    let displays = loop {
+        let found: Vec<_> = brightness_devices().filter_map(Result::ok).collect();
+        if !found.is_empty() {
+            break found;
+        }
         eprintln!("No display with controllable brightness found (desktop monitors need DDC/CI enabled).");
-        return;
-    }
+        thread::sleep(SAMPLE_EVERY);
+    };
     let mut seen = displays[0].get().ok(); // what the display last reported
     let mut current = seen.unwrap_or(50) as f32;
     let mut last_pct = current as u32; // what we last asked for
@@ -113,9 +117,12 @@ fn main() {
     // One Camera for the whole run: nokhwa 0.10's MSMF backend crashes when a Camera is dropped.
     // Format None = camera default; "highest frame rate" made frame() hang on an HP webcam.
     let format = RequestedFormat::new::<LumaFormat>(RequestedFormatType::None);
-    let mut cam = match Camera::new(CameraIndex::Index(0), format) {
-        Ok(c) => c,
-        Err(e) => return eprintln!("No usable camera: {e}"),
+    let mut cam = loop {
+        match Camera::new(CameraIndex::Index(0), format) {
+            Ok(c) => break c,
+            Err(e) => eprintln!("No usable camera: {e}"),
+        }
+        thread::sleep(SAMPLE_EVERY);
     };
 
     for n in 0u32.. {
