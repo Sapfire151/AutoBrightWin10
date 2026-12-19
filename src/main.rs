@@ -4,14 +4,23 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use brightness::blocking::{Brightness, brightness_devices};
-use nokhwa::Camera;
-use nokhwa::pixel_format::LumaFormat;
-use nokhwa::utils::{CameraIndex, RequestedFormat, RequestedFormatType};
 use std::ffi::c_void;
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::ptr::null_mut;
+use std::sync::mpsc;
 use std::{thread, time::Duration};
+use windows::Foundation::TypedEventHandler;
+use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
+use windows::Media::Capture::Frames::MediaFrameSourceKind;
+use windows::Media::Capture::{
+    MediaCapture, MediaCaptureInitializationSettings, MediaCaptureMemoryPreference, MediaCaptureSharingMode,
+    StreamingCaptureMode,
+};
+use windows::Media::MediaProperties::MediaEncodingSubtypes;
+use windows::Storage::Streams::{Buffer, DataReader};
+use windows::Win32::Foundation::{E_FAIL, ERROR_TIMEOUT};
+use windows::core::Error;
 
 const REPO: &str = "Sapfire151/AutoBrightWin10";
 // Set by the GitHub release workflow; local builds have none and never self-update.
@@ -27,6 +36,7 @@ const MAX_BRIGHTNESS: f32 = 100.0;
 const SAMPLE_EVERY: Duration = Duration::from_secs(5);
 // Frames thrown away after opening so the webcam's auto-exposure can settle.
 const WARMUP_FRAMES: usize = 15;
+const FRAME_TIMEOUT: Duration = Duration::from_secs(5);
 // Move this fraction of the way toward the target each sample: 80% in one step, ~96% in two.
 const SMOOTHING: f32 = 0.8;
 
@@ -58,15 +68,44 @@ fn target_brightness(luma: f32) -> f32 {
     MIN_BRIGHTNESS + t * (MAX_BRIGHTNESS - MIN_BRIGHTNESS)
 }
 
+fn open_camera() -> windows::core::Result<MediaCapture> {
+    let settings = MediaCaptureInitializationSettings::new()?;
+    // Shared, so video calls can open the camera at any time, even in the middle of a sample.
+    settings.SetSharingMode(MediaCaptureSharingMode::SharedReadOnly)?;
+    settings.SetStreamingCaptureMode(StreamingCaptureMode::Video)?;
+    settings.SetMemoryPreference(MediaCaptureMemoryPreference::Cpu)?;
+    let capture = MediaCapture::new()?;
+    capture.InitializeWithSettingsAsync(&settings)?.get()?;
+    Ok(capture)
+}
+
 /// Starts the stream, measures average luma, stops it again (so the camera light turns off between samples).
-fn sample_luma(cam: &mut Camera) -> Result<f32, nokhwa::NokhwaError> {
-    cam.open_stream()?;
-    for _ in 0..WARMUP_FRAMES {
-        cam.frame()?;
+fn sample_luma(capture: &MediaCapture) -> windows::core::Result<f32> {
+    // Skip infrared (Windows Hello) and depth sources.
+    let source = capture
+        .FrameSources()?
+        .into_iter()
+        .filter_map(|kv| kv.Value().ok())
+        .find(|s| s.Info().and_then(|i| i.SourceKind()) == Ok(MediaFrameSourceKind::Color))
+        .ok_or_else(|| Error::new(E_FAIL, "no color camera found"))?;
+    let reader = capture.CreateFrameReaderWithSubtypeAsync(&source, &MediaEncodingSubtypes::Nv12()?)?.get()?;
+    let (tx, rx) = mpsc::channel();
+    reader.FrameArrived(&TypedEventHandler::new(move |_, _| {
+        let _ = tx.send(());
+        Ok(())
+    }))?;
+    reader.StartAsync()?.get()?;
+    for _ in 0..=WARMUP_FRAMES {
+        rx.recv_timeout(FRAME_TIMEOUT).map_err(|_| Error::from(ERROR_TIMEOUT))?;
     }
-    let img = cam.frame()?.decode_image::<LumaFormat>()?;
-    cam.stop_stream()?;
-    let px = img.as_raw();
+    let frame = reader.TryAcquireLatestFrame()?.VideoMediaFrame()?.SoftwareBitmap()?;
+    reader.StopAsync()?.get()?;
+
+    let gray = SoftwareBitmap::Convert(&frame, BitmapPixelFormat::Gray8)?;
+    let buf = Buffer::Create((gray.PixelWidth()? * gray.PixelHeight()?) as u32)?;
+    gray.CopyToBuffer(&buf)?;
+    let mut px = vec![0u8; buf.Length()? as usize];
+    DataReader::FromBuffer(&buf)?.ReadBytes(&mut px)?;
     Ok(px.iter().map(|&p| p as u64).sum::<u64>() as f32 / px.len().max(1) as f32)
 }
 
@@ -94,7 +133,7 @@ fn check_for_update() {
 }
 
 fn main() {
-    // Own thread, so updates still arrive while paused or waiting for the display or camera.
+    // Own thread, so updates still arrive while paused or waiting for the display.
     thread::spawn(|| {
         loop {
             check_for_update();
@@ -102,13 +141,7 @@ fn main() {
         }
     });
 
-    nokhwa::nokhwa_initialize(|ok| {
-        if !ok {
-            eprintln!("Camera access denied. Enable it in Settings > Privacy > Camera.");
-        }
-    });
-
-    // Right after sign-in the display and camera may not be ready yet, so wait for them instead of quitting.
+    // Right after sign-in the display may not be ready yet, so wait for it instead of quitting.
     let displays = loop {
         let found: Vec<_> = brightness_devices().filter_map(Result::ok).collect();
         if !found.is_empty() {
@@ -122,17 +155,8 @@ fn main() {
     let mut last_pct = current as u32; // what we last asked for
     println!("Controlling {} display(s), starting at {current:.0}%", displays.len());
 
-    // One Camera for the whole run: nokhwa 0.10's MSMF backend crashes when a Camera is dropped.
-    // Format None = camera default; "highest frame rate" made frame() hang on an HP webcam.
-    let format = RequestedFormat::new::<LumaFormat>(RequestedFormatType::None);
-    let mut cam = loop {
-        match Camera::new(CameraIndex::Index(0), format) {
-            Ok(c) => break c,
-            Err(e) => eprintln!("No usable camera: {e}"),
-        }
-        thread::sleep(SAMPLE_EVERY);
-    };
-
+    // Kept open between samples: reopening it each time leaks handles inside Windows.
+    let mut camera = None;
     loop {
         // Differs from both what we set and what was read back (rounding, slow DDC/CI) => user changed it.
         if let (Some(s), Ok(now)) = (seen, displays[0].get()) {
@@ -144,8 +168,10 @@ fn main() {
                 (seen, current, last_pct) = (Some(now), now as f32, now);
             }
         }
-        match sample_luma(&mut cam) {
-            Ok(luma) => {
+        let opened = camera.take().map_or_else(open_camera, Ok);
+        match opened.and_then(|c| Ok((sample_luma(&c)?, c))) {
+            Ok((luma, c)) => {
+                camera = Some(c);
                 let target = target_brightness(luma);
                 current += (target - current) * SMOOTHING;
                 let pct = current.round() as u32;
@@ -161,7 +187,7 @@ fn main() {
                 }
                 println!("luma {luma:5.1} -> target {target:3.0}% -> set {pct}%");
             }
-            // Camera may be busy (e.g. in a video call); just try again next time.
+            // Camera may be missing, not ready yet, or blocked in Settings > Privacy > Camera; reopen it next time.
             Err(e) => eprintln!("Camera read failed: {e}"),
         }
         thread::sleep(SAMPLE_EVERY);
@@ -171,6 +197,18 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Needs a real camera: `cargo test -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn reads_camera_repeatedly() {
+        let camera = open_camera().unwrap();
+        for _ in 0..10 {
+            let luma = sample_luma(&camera).unwrap();
+            println!("luma {luma:.1}");
+            assert!((0.0..=255.0).contains(&luma));
+        }
+    }
 
     #[test]
     fn maps_light_to_brightness() {

@@ -5,4 +5,4 @@ edition = "2024"
 
 [dependencies]
 brightness = { version = "0.8.0", default-features = false, features = ["blocking"] }
-nokhwa = { version = "0.10.11", features = ["input-native"] }
+windows = { version = "0.61", features = ["Graphics_Imaging", "Media_Capture_Frames", "Media_MediaProperties", "Storage_Streams", "Win32_Foundation"] }

@@ -44,7 +44,7 @@ Updates are automatic. Every push to the main branch builds a new release on Git
 - Camera access turned on: **Settings > Privacy > Camera > Allow desktop apps to access your camera**.
 - A screen whose brightness Windows can control: laptop screens work; external monitors need DDC/CI turned on in the monitor's menu.
 
-If another app (like a video call) is using the camera, that reading is skipped and it tries again 5 seconds later.
+The camera is opened in shared mode, so other apps (like a video call) can use it at the same time.
 
 ## Tuning
 
